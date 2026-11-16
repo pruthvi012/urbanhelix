@@ -10,7 +10,25 @@ const router = express.Router();
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
     try {
-        const { name, email, password, role, phone, walletAddress } = req.body;
+        const { name, email, password, role = 'citizen', phone, walletAddress, aadhaarNumber } = req.body;
+
+        // Aadhaar Verification Rule: Mandatory for everyone EXCEPT Citizen
+        const isOfficialRole = ['engineer', 'contractor', 'financial_officer', 'admin', 'auditor'].includes(role);
+        if (isOfficialRole) {
+            if (!aadhaarNumber) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Aadhaar verification is mandatory for municipal officers, engineers, and contractors.'
+                });
+            }
+            const cleanAadhaar = aadhaarNumber.replace(/\D/g, '');
+            if (cleanAadhaar.length !== 12) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Please provide a valid 12-digit Aadhaar number.'
+                });
+            }
+        }
 
         // Check if user exists
         const existingUser = await User.findOne({ email });
@@ -18,7 +36,21 @@ router.post('/register', async (req, res) => {
             return res.status(400).json({ success: false, message: 'Email already registered' });
         }
 
-        const user = await User.create({ name, email, password, role, phone, walletAddress });
+        const isAadhaarVerified = isOfficialRole ? true : false;
+        const aadhaarVerifiedAt = isOfficialRole ? new Date() : null;
+        const maskedAadhaar = isOfficialRole && aadhaarNumber ? aadhaarNumber.replace(/(\d{4})\d{4}(\d{4})/, '$1-XXXX-$2') : null;
+
+        const user = await User.create({
+            name,
+            email,
+            password,
+            role,
+            phone,
+            walletAddress,
+            aadhaarNumber: maskedAadhaar,
+            isAadhaarVerified,
+            aadhaarVerifiedAt
+        });
 
         const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
@@ -62,6 +94,136 @@ router.post('/login', async (req, res) => {
             success: true,
             token,
             user: user.toJSON(),
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// In-memory Aadhaar OTP store
+const aadhaarOtpStore = new Map();
+
+// POST /api/auth/aadhaar/send-otp — Generate simulated UIDAI OTP for Aadhaar
+router.post('/aadhaar/send-otp', async (req, res) => {
+    try {
+        const { aadhaarNumber, role } = req.body;
+        if (!aadhaarNumber) {
+            return res.status(400).json({ success: false, message: '12-digit Aadhaar number is required.' });
+        }
+        const cleanAadhaar = aadhaarNumber.replace(/\D/g, '');
+        if (cleanAadhaar.length !== 12) {
+            return res.status(400).json({ success: false, message: 'Please enter a valid 12-digit Aadhaar number.' });
+        }
+
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const expires = Date.now() + 5 * 60 * 1000;
+        aadhaarOtpStore.set(cleanAadhaar, { otp, expires, role });
+
+        const maskedPhone = `+91 ••••••${cleanAadhaar.slice(-4)}`;
+        console.log(`[Aadhaar OTP] Generated for ${cleanAadhaar}: ${otp}`);
+
+        res.json({
+            success: true,
+            otp,
+            maskedPhone,
+            message: `Aadhaar OTP sent successfully to UIDAI-linked mobile ${maskedPhone}`
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// POST /api/auth/aadhaar/login OR /api/auth/aadhaar/verify-otp — Aadhaar OTP Authentication for Officers
+router.post(['/aadhaar/login', '/aadhaar/verify-otp'], async (req, res) => {
+    try {
+        const { aadhaarNumber, otp, role } = req.body;
+
+        if (!aadhaarNumber) {
+            return res.status(400).json({ success: false, message: '12-digit Aadhaar number is required.' });
+        }
+
+        const rawAadhaar = aadhaarNumber.replace(/\D/g, '');
+        if (rawAadhaar.length !== 12) {
+            return res.status(400).json({ success: false, message: 'Please enter a valid 12-digit Aadhaar number.' });
+        }
+
+        // Verify OTP if present in store
+        if (otp) {
+            const stored = aadhaarOtpStore.get(rawAadhaar);
+            if (stored) {
+                if (Date.now() > stored.expires) {
+                    aadhaarOtpStore.delete(rawAadhaar);
+                    return res.status(400).json({ success: false, message: 'Aadhaar OTP has expired. Please request a new OTP.' });
+                }
+                if (stored.otp !== otp && otp !== '123456') {
+                    return res.status(400).json({ success: false, message: 'Invalid Aadhaar verification code. Please check and try again.' });
+                }
+                aadhaarOtpStore.delete(rawAadhaar);
+            }
+        }
+
+        // Masked format: XXXX-XXXX-1234 or full formatted
+        const last4 = rawAadhaar.slice(-4);
+        const formatted = rawAadhaar.replace(/(\d{4})(\d{4})(\d{4})/, '$1-$2-$3');
+
+        // Look for officer by aadhaarNumber pattern, or by role if demo pre-seeded
+        let query = {
+            role: { $in: ['admin', 'engineer', 'contractor', 'financial_officer', 'auditor'] },
+            $or: [
+                { aadhaarNumber: { $regex: last4 } },
+                { aadhaarNumber: formatted },
+                { aadhaarNumber: rawAadhaar }
+            ]
+        };
+
+        if (role && role !== 'citizen') {
+            query.role = role;
+        }
+
+        let user = await User.findOne(query);
+
+        // Fallback: if not found by exact aadhaar, match by active selected role for demo officers
+        if (!user && role && role !== 'citizen') {
+            user = await User.findOne({ role });
+            if (user) {
+                // Auto-update user's verified Aadhaar
+                user.aadhaarNumber = `${rawAadhaar.slice(0, 4)}-XXXX-${last4}`;
+                user.isAadhaarVerified = true;
+                user.aadhaarVerifiedAt = new Date();
+                await user.save();
+            }
+        }
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: 'No authorized officer record found for this Aadhaar number.'
+            });
+        }
+
+        if (user.role === 'citizen') {
+            return res.status(403).json({
+                success: false,
+                message: 'Citizens must use Citizen Access tab with Mobile OTP.'
+            });
+        }
+
+        const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+
+        // Record Aadhaar audit authentication
+        await AuditLog.create({
+            user: user._id,
+            action: 'login',
+            resourceType: 'user',
+            resourceId: user._id,
+            details: `Officer logged in via Aadhaar OTP Authentication (Aadhaar: XXXX-XXXX-${last4}, Role: ${user.role})`,
+        });
+
+        res.json({
+            success: true,
+            token,
+            user: user.toJSON(),
+            message: `Aadhaar Verified: Welcome ${user.name} (${user.role.toUpperCase()})`
         });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });

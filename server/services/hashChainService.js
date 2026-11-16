@@ -258,9 +258,6 @@ class HashChainService {
                 }
             }
         }
-
-        const creationRecord = records.find(r => r.recordType === 'project_created');
-        const approvalRecord = records.find(r => r.recordType === 'project_approved');
         const mainRecord = approvalRecord || creationRecord || records[0];
 
         return {

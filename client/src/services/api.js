@@ -31,6 +31,9 @@ api.interceptors.response.use(
 // Auth
 export const authAPI = {
     login: (data) => api.post('/auth/login', data),
+    loginWithAadhaar: (data) => api.post('/auth/aadhaar/login', data),
+    sendAadhaarOTP: (aadhaarNumber, role) => api.post('/auth/aadhaar/send-otp', { aadhaarNumber, role }),
+    verifyAadhaarOTP: (aadhaarNumber, otp, role) => api.post('/auth/aadhaar/verify-otp', { aadhaarNumber, otp, role }),
     register: (data) => api.post('/auth/register', data),
     getProfile: () => api.get('/auth/me'),
     getUsers: (role) => api.get('/auth/users', { params: { role } }),

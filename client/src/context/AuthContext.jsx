@@ -25,6 +25,32 @@ export function AuthProvider({ children }) {
         setLoading(false);
     }, []);
 
+    const loginWithAadhaar = async (aadhaarNumber, role) => {
+        const { data } = await authAPI.loginWithAadhaar({ aadhaarNumber, role });
+        if (data.success) {
+            localStorage.setItem('urbanhelix_token', data.token);
+            localStorage.setItem('urbanhelix_user', JSON.stringify(data.user));
+            setToken(data.token);
+            setUser(data.user);
+            requestForToken().catch(() => {});
+            return data;
+        }
+        throw new Error(data.message);
+    };
+
+    const verifyAadhaarOTP = async (aadhaarNumber, otp, role) => {
+        const { data } = await authAPI.verifyAadhaarOTP(aadhaarNumber, otp, role);
+        if (data.success) {
+            localStorage.setItem('urbanhelix_token', data.token);
+            localStorage.setItem('urbanhelix_user', JSON.stringify(data.user));
+            setToken(data.token);
+            setUser(data.user);
+            requestForToken().catch(() => {});
+            return data;
+        }
+        throw new Error(data.message);
+    };
+
     const login = async (email, password) => {
         const { data } = await authAPI.login({ email, password });
         if (data.success) {
@@ -72,7 +98,7 @@ export function AuthProvider({ children }) {
     };
 
     return (
-        <AuthContext.Provider value={{ user, token, loading, login, register, logout, loginWithOTP }}>
+        <AuthContext.Provider value={{ user, token, loading, login, loginWithAadhaar, verifyAadhaarOTP, register, logout, loginWithOTP }}>
             {children}
         </AuthContext.Provider>
     );

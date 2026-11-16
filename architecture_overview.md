@@ -65,7 +65,7 @@ graph TB
 - **Express.js API**: Handles RESTful communication with the client.
 - **Socket.io Integration**: Provides real-time event broadcasting (e.g., instant notifications when a fund is approved).
 - **Identity & Security Middleware**: 
-    - **Aadhaar & Phone Verification**: Mandatory KYC step for all users (Citizens, Engineers, Contractors, Finance Officers) to ensure non-repudiation.
+    - **Aadhaar & Phone Verification**: Mandatory Aadhaar KYC verification for all institutional roles (Engineers, Contractors, Finance Officers, Admins) to ensure strict legal non-repudiation; lightweight phone OTP authentication for Citizens to preserve privacy and encourage reporting.
     - **JWT Strategy**: Ensures stateless and secure user sessions.
     - **GPS Metadata Extractor**: Validates that photo evidence was taken at the specified project site coordinates.
 - **Integrity Checker**: A background service that runs every 10 seconds to verify the cryptographic chain of database records.

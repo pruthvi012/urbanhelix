@@ -73,13 +73,13 @@ const seedWardsIfEmpty = async () => {
             const salt = await bcrypt.genSalt(10);
             const adminPassword = await bcrypt.hash('password123', salt);
             await User.insertMany([
-                { name: 'Admin Singh', email: 'admin@urbanhelix.gov', password: adminPassword, role: 'admin', phone: '9876543210' },
-                { name: 'Rajesh Kumar', email: 'rajesh.engineer@urbanhelix.gov', password: adminPassword, role: 'engineer', phone: '9876543211' },
-                { name: 'Vikram Mehta', email: 'vikram@contractor.com', password: adminPassword, role: 'contractor', phone: '9876543212' },
-                { name: 'Sunita Sharma', email: 'sunita.finance@urbanhelix.gov', password: adminPassword, role: 'financial_officer', phone: '9876543213' },
-                { name: 'Ananya Das', email: 'ananya@citizen.com', password: adminPassword, role: 'citizen', phone: '9876543214' }
+                { name: 'Admin Singh', email: 'admin@urbanhelix.gov', password: adminPassword, role: 'admin', phone: '9876543210', aadhaarNumber: '5421-XXXX-8910', isAadhaarVerified: true, aadhaarVerifiedAt: new Date() },
+                { name: 'Rajesh Kumar', email: 'rajesh.engineer@urbanhelix.gov', password: adminPassword, role: 'engineer', phone: '9876543211', aadhaarNumber: '6712-XXXX-4532', isAadhaarVerified: true, aadhaarVerifiedAt: new Date() },
+                { name: 'Vikram Mehta', email: 'vikram@contractor.com', password: adminPassword, role: 'contractor', phone: '9876543212', aadhaarNumber: '9012-XXXX-7841', isAadhaarVerified: true, aadhaarVerifiedAt: new Date() },
+                { name: 'Sunita Sharma', email: 'sunita.finance@urbanhelix.gov', password: adminPassword, role: 'financial_officer', phone: '9876543213', aadhaarNumber: '4390-XXXX-2109', isAadhaarVerified: true, aadhaarVerifiedAt: new Date() },
+                { name: 'Ananya Das', email: 'ananya@citizen.com', password: adminPassword, role: 'citizen', phone: '9876543214', aadhaarNumber: null, isAadhaarVerified: false }
             ]);
-            console.log('✅ Users Seeded Successfully');
+            console.log('✅ Users Seeded Successfully (Officers Aadhaar-Verified, Citizen Standard Access)');
         }
 
         const count = await Department.countDocuments();

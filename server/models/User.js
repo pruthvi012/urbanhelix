@@ -20,6 +20,9 @@ const userSchema = new mongoose.Schema({
         ifscCode: { type: String, default: null },
         bankName: { type: String, default: null }
     },
+    aadhaarNumber: { type: String, default: null },
+    isAadhaarVerified: { type: Boolean, default: false },
+    aadhaarVerifiedAt: { type: Date, default: null },
 }, { timestamps: true });
 
 // Hash password before saving
