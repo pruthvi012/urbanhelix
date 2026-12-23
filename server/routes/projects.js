@@ -407,8 +407,11 @@ router.get('/', optionalAuth, async (req, res) => {
             if (!canSeeCode && !isAssignedContractor && !searchedThisCode) {
                 delete pObj.projectCode;
             }
+            if (p.paymentBlocked || (p.finalBills || []).some(b => b.suspicious)) {
+                pObj.isTampered = true;
+            }
             try {
-                if (p.hashChainRecordId) {
+                if (p.hashChainRecordId && !pObj.isTampered) {
                     const check = await HashChainService.verifyProjectIntegrity(p._id);
                     if (!check.valid) pObj.isTampered = true;
                 }
@@ -485,6 +488,10 @@ router.get('/:id', optionalAuth, async (req, res) => {
                     isTampered = true;
                 }
             } catch (err) { console.error('Budget integrity check error:', err); }
+        }
+
+        if (project.paymentBlocked || (project.finalBills || []).some(b => b.suspicious)) {
+            isTampered = true;
         }
 
         if (isTampered) {
@@ -904,7 +911,7 @@ router.put('/:id/status', protect, authorize('engineer', 'contractor', 'admin'),
             if (!gpsLocation) return res.status(400).json({ success: false, message: 'Lock browser GPS before uploading Site Engineer evidence.' });
             const bill = activeFinalBill(project);
             if (!bill) return res.status(400).json({ success: false, message: 'A final bill must be submitted before Site Engineer verification.' });
-            const integrity = await verifyFinalBillIntegrity(project, bill);
+        const integrity = await verifyFinalBillIntegrity(project, bill);
             if (!integrity.valid) return res.status(409).json({ success: false, message: integrity.message });
             bill.status = 'engineer_verified';
             bill.engineerVerifiedBy = req.user._id;
@@ -1460,6 +1467,38 @@ router.put('/:id/final-bill/release', protect, authorize('admin'), async (req, r
         normalizeApprovedBillMeta(bill);
         if (bill.status !== 'approved' || !bill.engineerVerifiedAt || !bill.approvalAuthorityAt) {
             return res.status(400).json({ success: false, message: 'Site Engineer verification and Approval Authority approval are required before funds can be released.' });
+        }
+        if (req.body.amount === undefined || req.body.amount === '' || !Number.isFinite(Number(req.body.amount)) || Number(req.body.amount) <= 0) {
+            return res.status(400).json({ success: false, message: 'Please enter a valid release amount.' });
+        }
+        const enteredAmount = Number(req.body.amount);
+        const allocatedAmount = Number(project.allocatedBudget || project.estimatedBudget || 0);
+        if (enteredAmount !== allocatedAmount) {
+            const reason = `TAMPER DETECTED — Entered release amount (₹${enteredAmount.toLocaleString()}) does not match allocated budget (₹${allocatedAmount.toLocaleString()}).`;
+            bill.suspicious = true;
+            bill.status = 'suspicious';
+            bill.tamperReason = reason;
+            project.paymentBlocked = true;
+            project.tamperNotified = true;
+            project.markModified('finalBills');
+            await project.save();
+
+            try {
+                await notifyCitizensOnly(
+                    '🚨 FINANCIAL FRAUD ALERT',
+                    `Tampering detected on project "${project.title}"! Attempted fund release of ₹${enteredAmount.toLocaleString()} did not match the allocated budget of ₹${allocatedAmount.toLocaleString()}. Fund release has been frozen.`,
+                    { type: 'emergency', relatedEntity: { entityType: 'Project', entityId: project._id } }
+                );
+                await AuditLog.create({
+                    user: req.user._id,
+                    action: 'disburse',
+                    resourceType: 'project',
+                    resourceId: project._id,
+                    details: `TAMPER BLOCKED: Attempted release ₹${enteredAmount.toLocaleString()} vs allocated ₹${allocatedAmount.toLocaleString()} for ${project.title}.`
+                });
+            } catch (_) {}
+
+            return res.status(409).json({ success: false, tampered: true, message: reason });
         }
         const integrity = await verifyFinalBillIntegrity(project, bill);
         if (!integrity.valid) return res.status(409).json({ success: false, message: integrity.message });

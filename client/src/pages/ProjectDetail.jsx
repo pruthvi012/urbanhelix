@@ -153,16 +153,20 @@ export default function ProjectDetail() {
     };
 
     const handleReleaseFinalBill = async () => {
-        if (!window.confirm('Release this approved final bill payment?')) return;
+        const amountInput = prompt('Enter release amount (₹):');
+        if (!amountInput) return;
         const accountNumber = prompt('Enter contractor bank account number:');
         if (!accountNumber) return;
         const ifscCode = prompt('Enter contractor IFSC code:');
         if (!ifscCode) return;
         try {
-            await projectAPI.releaseFinalBill(id, { accountNumber, ifscCode });
+            await projectAPI.releaseFinalBill(id, { amount: Number(amountInput), accountNumber, ifscCode });
+            alert('✅ Final bill payment released successfully!');
             loadData();
         } catch (err) {
-            alert(err.response?.data?.message || 'Could not release the final bill payment.');
+            const msg = err.response?.data?.message || 'Could not release the final bill payment.';
+            alert(err.response?.data?.tampered ? `🚨 ${msg}` : msg);
+            loadData();
         }
     };
 

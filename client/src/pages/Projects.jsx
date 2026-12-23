@@ -49,7 +49,7 @@ export default function Projects() {
     const [showRevisionModal, setShowRevisionModal] = useState(false);
     const [showVerifyModal, setShowVerifyModal] = useState(false);
     const [showReleaseModal, setShowReleaseModal] = useState(false);
-    const [releaseForm, setReleaseForm] = useState({ accountNumber: '', ifscCode: '', bankName: '' });
+    const [releaseForm, setReleaseForm] = useState({ accountNumber: '', ifscCode: '', bankName: '', amount: '' });
     const [lightboxUrl, setLightboxUrl] = useState(null);
     const [verifyForm, setVerifyForm] = useState({ verified: true, remarks: '', photo: null, expenditureId: '' });
     const [inspectionGps, setInspectionGps] = useState(null);
@@ -427,16 +427,27 @@ export default function Projects() {
             alert('Please enter Bank Name, Account Number, and IFSC Code to release payment!');
             return;
         }
-        if (!window.confirm(`Release final bill payment to ${releaseForm.bankName} (A/C: ${releaseForm.accountNumber})?`)) return;
+        if (!releaseForm.amount || !Number.isFinite(Number(releaseForm.amount)) || Number(releaseForm.amount) <= 0) {
+            alert('Please enter the release amount manually!');
+            return;
+        }
+        if (!window.confirm(`Release ₹${Number(releaseForm.amount).toLocaleString()} to ${releaseForm.bankName} (A/C: ${releaseForm.accountNumber})?`)) return;
         try {
-            await projectAPI.releaseFinalBill(projectId, releaseForm);
+            await projectAPI.releaseFinalBill(projectId, { ...releaseForm, amount: Number(releaseForm.amount) });
             setShowReleaseModal(false);
-            setReleaseForm({ accountNumber: '', ifscCode: '', bankName: '' });
+            setReleaseForm({ accountNumber: '', ifscCode: '', bankName: '', amount: '' });
             alert('✅ Final bill payment released successfully!');
             loadData();
         } catch (err) {
             console.error('Final bill release error:', err);
-            alert(`Error: ${err.response?.data?.message || err.message || 'Unknown error'}`);
+            const msg = err.response?.data?.message || err.message || 'Unknown error';
+            if (err.response?.data?.tampered || err.response?.status === 409) {
+                setSelectedProject((prev) => prev ? { ...prev, isTampered: true, paymentBlocked: true } : prev);
+                alert(`🚨 ${msg}\n\nFund release has been FROZEN and citizens have been notified.`);
+                loadData();
+            } else {
+                alert(`Error: ${msg}`);
+            }
         }
     };
 
@@ -899,6 +910,13 @@ export default function Projects() {
                                                         <td style={{ fontSize: '13px' }}>{p.location?.area}</td>
                                                         <td>
                                                             <span className={`status-badge ${p.status}`}>{p.status.replace('_', ' ')}</span>
+                                                            {(p.isTampered || p.paymentBlocked || p.finalBills?.some((b) => b.suspicious)) && (
+                                                                <div style={{ marginTop: '6px' }}>
+                                                                    <span style={{ fontSize: '11px', fontWeight: 800, background: '#fee2e2', color: '#991b1b', padding: '3px 8px', borderRadius: '10px', border: '1px solid #fca5a5', whiteSpace: 'nowrap', display: 'inline-block' }}>
+                                                                        🚨 Tamper Detected
+                                                                    </span>
+                                                                </div>
+                                                            )}
                                                         </td>
                                                         {user?.role !== 'citizen' && (
                                                             <>
@@ -963,7 +981,18 @@ export default function Projects() {
                                                                         </Link>
                                                                     )}
 
-                                                                    {(user?.role === 'financial_officer' || user?.role === 'admin') && p.expenditures?.some(e => e.readyForPayment && !e.financeReleased) && (
+                                                                    {(user?.role === 'financial_officer' || user?.role === 'admin') && (p.isTampered || p.paymentBlocked || p.finalBills?.some((b) => b.suspicious)) && (
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled
+                                                                            className="btn btn-sm"
+                                                                            style={{ background: '#dc2626', color: '#ffffff', border: '1px solid #b91c1c', opacity: 0.9, cursor: 'not-allowed', fontWeight: 700 }}
+                                                                        >
+                                                                            🔒 Release Frozen
+                                                                        </button>
+                                                                    )}
+
+                                                                    {(user?.role === 'financial_officer' || user?.role === 'admin') && !(p.isTampered || p.paymentBlocked || p.finalBills?.some((b) => b.suspicious)) && p.expenditures?.some(e => e.readyForPayment && !e.financeReleased) && (
                                                                         <button 
                                                                             className="btn btn-accent btn-sm" 
                                                                             onClick={(e) => { e.stopPropagation(); setSelectedProject(p); setShowReleaseModal(true); }}
@@ -973,11 +1002,11 @@ export default function Projects() {
                                                                         </button>
                                                                     )}
 
-                                                                    {user?.role === 'admin' && p.finalBills?.some((bill) => bill.active && bill.status === 'approved' && !bill.financeReleased) && (
+                                                                    {user?.role === 'admin' && !(p.isTampered || p.paymentBlocked || p.finalBills?.some((b) => b.suspicious)) && p.finalBills?.some((bill) => bill.active && bill.status === 'approved' && !bill.financeReleased) && (
                                                                         <button
                                                                             type="button"
                                                                             className="btn btn-accent btn-sm"
-                                                                            onClick={(e) => { e.stopPropagation(); setSelectedProject(p); setShowReleaseModal(true); }}
+                                                                            onClick={(e) => { e.stopPropagation(); setSelectedProject(p); setReleaseForm({ accountNumber: '', ifscCode: '', bankName: '', amount: '' }); setShowReleaseModal(true); }}
                                                                             style={{ background: '#059669', color: '#ffffff', border: '1px solid #047857' }}
                                                                         >
                                                                             💸 Enter bank details & release
@@ -1384,26 +1413,47 @@ export default function Projects() {
                                         <input className="form-input" value={releaseForm.accountNumber} onChange={e => setReleaseForm({...releaseForm, accountNumber: e.target.value})} placeholder="Enter 12-16 digit A/C No." />
                                     </div>
                                 </div>
-                                <div className="form-group">
-                                    <label className="form-label">IFSC Code</label>
-                                    <input className="form-input" value={releaseForm.ifscCode} onChange={e => setReleaseForm({...releaseForm, ifscCode: e.target.value.toUpperCase()})} placeholder="e.g. SBIN0001234" />
+                                <div className="grid-2">
+                                    <div className="form-group">
+                                        <label className="form-label">IFSC Code</label>
+                                        <input className="form-input" value={releaseForm.ifscCode} onChange={e => setReleaseForm({...releaseForm, ifscCode: e.target.value.toUpperCase()})} placeholder="e.g. SBIN0001234" />
+                                    </div>
+                                    <div className="form-group">
+                                        <label className="form-label">Release Amount (₹)</label>
+                                        <input type="number" className="form-input" value={releaseForm.amount} onChange={e => setReleaseForm({...releaseForm, amount: e.target.value})} placeholder="Enter exact allocated amount" />
+                                    </div>
                                 </div>
                                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '8px' }}>
                                     💡 <strong>Contractor:</strong> {selectedProject?.contractor?.name}
                                 </div>
                             </div>
-                            
-                            {selectedProject?.finalBills?.filter(bill => bill.active && bill.status === 'approved' && !bill.financeReleased).map(bill => (
-                                <div key={bill._id || 'final-bill'} className="glass-card" style={{ padding: '14px', marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', border: '1px solid #10b981' }}>
-                                    <div>
-                                        <div style={{ fontWeight: 700 }}>Approved Final Bill — {bill.supplier || 'Contractor'}</div>
-                                        <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>Claimed Amount: <strong>₹{Number(bill.claimedAmount || 0).toLocaleString()}</strong></div>
-                                    </div>
-                                    <button type="button" className="btn btn-sm" style={{ background: '#059669', color: '#ffffff', border: '1px solid #047857', fontWeight: 700 }} onClick={() => handleReleaseFinalBill(selectedProject._id)}>
-                                        💸 Release Final Bill
-                                    </button>
+
+                            {(selectedProject?.isTampered || selectedProject?.paymentBlocked || selectedProject?.finalBills?.some((b) => b.suspicious)) && (
+                                <div style={{ padding: '14px', marginBottom: '14px', borderRadius: '10px', background: '#fef2f2', border: '1px solid #ef4444', color: '#991b1b', fontSize: '13px', fontWeight: 700 }}>
+                                    🚨 TAMPER DETECTED — Fund release is FROZEN because the entered amount did not match the allocated budget (or record integrity failed). Citizens have been alerted.
                                 </div>
-                            ))}
+                            )}
+                            
+                            {selectedProject?.finalBills?.filter(bill => bill.active && (bill.status === 'approved' || bill.status === 'suspicious') && !bill.financeReleased).map(bill => {
+                                const frozen = selectedProject?.isTampered || selectedProject?.paymentBlocked || bill.suspicious;
+                                return (
+                                    <div key={bill._id || 'final-bill'} className="glass-card" style={{ padding: '14px', marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', border: `1px solid ${frozen ? '#ef4444' : '#10b981'}` }}>
+                                        <div>
+                                            <div style={{ fontWeight: 700 }}>Approved Final Bill — {bill.supplier || 'Contractor'}</div>
+                                            <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>Claimed Amount: <strong>₹{Number(bill.claimedAmount || 0).toLocaleString()}</strong></div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            disabled={frozen}
+                                            className="btn btn-sm"
+                                            style={{ background: frozen ? '#dc2626' : '#059669', color: '#ffffff', border: `1px solid ${frozen ? '#b91c1c' : '#047857'}`, fontWeight: 700, opacity: frozen ? 0.9 : 1, cursor: frozen ? 'not-allowed' : 'pointer' }}
+                                            onClick={() => handleReleaseFinalBill(selectedProject._id)}
+                                        >
+                                            {frozen ? '🔒 Release Frozen' : '💸 Release Final Bill'}
+                                        </button>
+                                    </div>
+                                );
+                            })}
 
                             <h4 style={{ marginBottom: '10px' }}>Verified Expenditures Pending Release:</h4>
                             {selectedProject?.expenditures?.filter(e => e.readyForPayment && !e.financeReleased).map(e => (
