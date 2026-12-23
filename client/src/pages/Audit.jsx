@@ -778,7 +778,7 @@ export default function Audit() {
                                                     <td>
                                                         {item.isTampered ? (
                                                             <span className="badge badge-rejected" style={{ background: '#fee2e2', color: '#991b1b', border: '1px solid #fca5a5', fontWeight: 800 }}>
-                                                                🚨 TAMPER DETECTED
+                                                                🚨 TAMPER DETECTED • UNDER INVESTIGATION
                                                             </span>
                                                         ) : (
                                                             <span className={`badge badge-${item.status === 'engineer_verified' || item.status === 'approved' ? 'approved' : 'pending'}`}>

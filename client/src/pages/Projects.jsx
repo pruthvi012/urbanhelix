@@ -913,7 +913,7 @@ export default function Projects() {
                                                             {(p.isTampered || p.paymentBlocked || p.finalBills?.some((b) => b.suspicious)) && (
                                                                 <div style={{ marginTop: '6px' }}>
                                                                     <span style={{ fontSize: '11px', fontWeight: 800, background: '#fee2e2', color: '#991b1b', padding: '3px 8px', borderRadius: '10px', border: '1px solid #fca5a5', whiteSpace: 'nowrap', display: 'inline-block' }}>
-                                                                        🚨 Tamper Detected
+                                                                        🚨 Tamper Detected • Under Investigation
                                                                     </span>
                                                                 </div>
                                                             )}
