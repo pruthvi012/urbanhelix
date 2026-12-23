@@ -3,7 +3,7 @@ const Project = require('../models/Project');
 
 const POLYGON_RPC_URL = process.env.POLYGON_RPC_URL || 'https://polygon-amoy.drpc.org';
 const POLYGON_PRIVATE_KEY = process.env.POLYGON_PRIVATE_KEY;
-const EXPENDITURE_LOGGER_ADDRESS = process.env.EXPENDITURE_LOGGER_ADDRESS;
+const EXPENDITURE_LOGGER_ADDRESS = process.env.EXPENDITURE_LOGGER_ADDRESS || process.env.POLYGON_CONTRACT_ADDRESS;
 
 // Matches the deployed ExpenditureLogger ABI used by the application.
 const abi = [
