@@ -339,20 +339,6 @@ export default function Audit() {
                     >
                         <FiDownload /> Download PDF Report
                     </button>
-                    <button 
-                        className="btn btn-outline" 
-                        onClick={async () => {
-                            try {
-                                await auditAPI.simulateTamper();
-                                const verifyRes = await auditAPI.verifyChain();
-                                window.dispatchEvent(new CustomEvent('tamper-detected', { detail: verifyRes.data }));
-                                loadData();
-                            } catch (err) { alert("Failed to tamper: " + (err.response?.data?.message || err.message)); }
-                        }}
-                        style={{ padding: '12px 24px', fontSize: '16px', border: '1px solid var(--accent-red)', color: 'var(--accent-red)' }}
-                    >
-                        ⚠️ Simulate Tamper
-                    </button>
 
                     <button 
                         className={`btn ${isVerifying ? 'btn-outline' : 'btn-primary'}`} 
