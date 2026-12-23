@@ -144,14 +144,21 @@ class HashChainService {
         // Verify live project records against ledger blocks
         try {
             const Project = require('../models/Project');
-            const projects = await Project.find({ hashChainRecordId: { $ne: null } });
+            const projects = await Project.find({
+                $or: [
+                    { hashChainRecordId: { $ne: null } },
+                    { paymentBlocked: true },
+                    { 'finalBills.suspicious': true },
+                    { 'expenditures.0': { $exists: true } }
+                ]
+            });
             for (const p of projects) {
                 const projCheck = await this.verifyProjectIntegrity(p._id);
                 if (!projCheck.valid && projCheck.discrepancies?.length > 0) {
                     for (const disc of projCheck.discrepancies) {
                         errors.push({
-                            sequenceNumber: projCheck.sequenceNumber || 0,
-                            error: `Project "${p.title}" database tampering detected (${disc.field || 'budget'})`,
+                            sequenceNumber: disc.recordSeq || projCheck.sequenceNumber || 0,
+                            error: disc.error || `Project "${p.title}" database tampering detected (${disc.field || 'budget'})`,
                             details: { expected: disc.ledger, stored: disc.current, projectId: p._id }
                         });
                     }
@@ -259,6 +266,37 @@ class HashChainService {
             }
         }
         const mainRecord = approvalRecord || creationRecord || records[0];
+
+        // 5. Final Bill / Release Tampering Check
+        const suspiciousBill = (project.finalBills || []).find(b => b.suspicious);
+        if (project.paymentBlocked || suspiciousBill) {
+            const finalBillRec = [...records].reverse().find(r => r.recordType && r.recordType.startsWith('final_bill'));
+            discrepancies.push({
+                field: 'final_bill_release',
+                error: suspiciousBill?.tamperReason || `Project "${project.title}" fund release blocked due to tampering.`,
+                ledger: project.allocatedBudget || project.estimatedBudget,
+                current: suspiciousBill?.claimedAmount || project.allocatedBudget,
+                stage: 'final_bill',
+                recordSeq: finalBillRec?.sequenceNumber || mainRecord?.sequenceNumber || 0
+            });
+        }
+
+        // 6. Expenditure Entry Hash Integrity Check
+        if (project.expenditures && project.expenditures.length > 0) {
+            for (const exp of project.expenditures) {
+                const str = `${exp.amount}|${new Date(exp.date).toISOString()}|${exp.invoiceUrl}|${exp.vendor}|${exp.progressPhotoUrl || ''}`;
+                const expectedExpHash = this.computeHash(str);
+                if (expectedExpHash !== exp.entryHash) {
+                    const expRec = [...records].reverse().find(r => r.recordType === 'expenditure_logged' && String(r.data?.entryHash) === String(exp.entryHash));
+                    discrepancies.push({
+                        field: 'expenditure',
+                        error: `Project "${project.title}" expenditure entry hash mismatch (${exp.vendor})`,
+                        stage: 'expenditure',
+                        recordSeq: expRec?.sequenceNumber || mainRecord?.sequenceNumber || 0
+                    });
+                }
+            }
+        }
 
         return {
             valid: discrepancies.length === 0,

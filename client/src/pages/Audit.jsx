@@ -117,6 +117,7 @@ export default function Audit() {
     const [totalLogPages, setTotalLogPages] = useState(1);
     const [polygonProjects, setPolygonProjects] = useState([]);
     const [polygonLoading, setPolygonLoading] = useState(false);
+    const [polygonError, setPolygonError] = useState('');
     const [logLoading, setLogLoading] = useState(false);
 
     useEffect(() => { 
@@ -138,17 +139,30 @@ export default function Audit() {
             
             if (chainRes.data && !chainRes.data.valid && chainRes.data.errors) {
                 setTamperedBlocks(chainRes.data.errors.map(e => e.sequenceNumber));
+            } else {
+                setTamperedBlocks([]);
             }
         } catch (err) { console.error(err); } finally { setLoading(false); }
     };
 
-        const loadPolygonData = async () => {
+    const loadPolygonData = async () => {
         try {
             setPolygonLoading(true);
-            const res = await projectAPI.getAll({ limit: 100 });
-            setPolygonProjects(res.data.projects || []);
+            setPolygonError('');
+            const [res, chainRes] = await Promise.all([
+                projectAPI.getAll({ limit: 100 }),
+                auditAPI.verifyChain().catch(() => null),
+            ]);
+            setPolygonProjects(res.data?.projects || []);
+            if (chainRes?.data) {
+                setChainStatus(chainRes.data);
+                if (!chainRes.data.valid && chainRes.data.errors) {
+                    setTamperedBlocks(chainRes.data.errors.map(e => e.sequenceNumber));
+                }
+            }
         } catch (err) {
             console.error('Polygon load error:', err);
+            setPolygonError(err.response?.data?.message || err.message || 'Unable to load Polygon ledger.');
         } finally {
             setPolygonLoading(false);
         }
@@ -364,7 +378,7 @@ export default function Audit() {
                 <>
                 {loading && <div className="loading" style={{ padding: '40px' }}><div className="spinner"></div> Loading chain data...</div>}
                 
-                {verificationComplete && (
+                {(verificationComplete || (chainStatus && !chainStatus.valid)) && (
                     <div className={`glass-card ${chainStatus?.valid ? 'green' : 'red'}`} style={{ marginBottom: '24px', padding: '20px', display: 'flex', alignItems: 'center', gap: '16px', border: `1px solid ${chainStatus?.valid ? 'var(--accent-green)' : 'var(--accent-red)'}`, background: chainStatus?.valid ? 'rgba(16,185,129,0.05)' : 'rgba(239,68,68,0.05)' }}>
                         <div style={{ fontSize: '32px', color: chainStatus?.valid ? 'var(--accent-green)' : 'var(--accent-red)' }}>
                             {chainStatus?.valid ? <FiCheckCircle /> : <FiAlertTriangle />}
@@ -382,7 +396,7 @@ export default function Audit() {
                                 <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                                     {chainStatus.errors.map((err, idx) => (
                                         <div key={idx} style={{ fontSize: '12px', background: 'rgba(239, 68, 68, 0.1)', padding: '8px 12px', borderRadius: '6px', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#ef4444' }}>
-                                            <strong>{err.sequenceNumber > 0 ? `Block #${err.sequenceNumber}:` : 'Database Ledger Mismatch:'}</strong> {err.error} {err.details?.expected ? `(Ledger: ₹${Number(err.details.expected).toLocaleString()} vs DB: ₹${Number(err.details.stored).toLocaleString()})` : ''}
+                                            <strong>{err.sequenceNumber > 0 ? `Block #${err.sequenceNumber}:` : 'Database Ledger Mismatch:'}</strong> {err.error} {err.details?.expected !== undefined && Number.isFinite(Number(err.details.expected)) && Number.isFinite(Number(err.details.stored)) ? `(Ledger: ₹${Number(err.details.expected).toLocaleString()} vs DB: ₹${Number(err.details.stored).toLocaleString()})` : ''}
                                         </div>
                                     ))}
                                 </div>
@@ -668,6 +682,11 @@ export default function Audit() {
 
                         {polygonLoading ? (
                             <div className="loading" style={{ padding: '40px' }}><div className="spinner"></div> Loading Polygon records...</div>
+                        ) : polygonError ? (
+                            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--accent-red)' }}>
+                                <div>{polygonError}</div>
+                                <button className="btn btn-outline btn-sm" style={{ marginTop: '10px' }} onClick={loadPolygonData}>Retry</button>
+                            </div>
                         ) : (
                             <div className="table-container">
                                 <table className="table">
@@ -686,8 +705,9 @@ export default function Audit() {
                                         {(() => {
                                             const items = [];
                                             polygonProjects.forEach(p => {
-                                                const isProjectTampered = p.isTampered || (chainStatus?.errors && chainStatus.errors.some(e => e.details?.projectId === p._id || (e.error && e.error.includes(p.title))));
-                                                if (p.projectCode) {
+                                                const code = p.projectCode || ('UHX-' + String(p._id).slice(-6).toUpperCase());
+                                                const isProjectTampered = p.isTampered || p.paymentBlocked || p.finalBills?.some(b => b.suspicious) || (chainStatus?.errors && chainStatus.errors.some(e => e.details?.projectId === p._id || (e.error && e.error.includes(p.title))));
+                                                if (p.projectCode || p.status !== 'proposed' || p.allocatedBudget > 0 || isProjectTampered) {
                                                     items.push({
                                                         id: p._id + '-app',
                                                         type: 'Project Approval',
@@ -695,11 +715,29 @@ export default function Audit() {
                                                         ward: `Ward ${p.location?.wardNo || p.location?.ward || 'N/A'}: ${p.location?.area || ''}`,
                                                         amount: p.allocatedBudget || p.estimatedBudget,
                                                         status: isProjectTampered ? 'tampered' : p.status,
-                                                        txHash: p.transactionHash || null,
+                                                        txHash: p.transactionHash || p.budgetProofPolygonTxHash || null,
                                                         date: p.updatedAt || p.createdAt,
-                                                        code: p.projectCode,
+                                                        code,
                                                         project: p,
                                                         isTampered: isProjectTampered
+                                                    });
+                                                }
+                                                if (p.finalBills?.length) {
+                                                    p.finalBills.forEach((bill, idx) => {
+                                                        const billTampered = bill.suspicious || p.paymentBlocked || isProjectTampered;
+                                                        items.push({
+                                                            id: bill._id || `${p._id}-bill-${idx}`,
+                                                            type: `Final Bill (${bill.supplier || 'Contractor'})`,
+                                                            title: p.title,
+                                                            ward: `Ward ${p.location?.wardNo || p.location?.ward || 'N/A'}: ${p.location?.area || ''}`,
+                                                            amount: bill.claimedAmount,
+                                                            status: billTampered ? 'tampered' : bill.status,
+                                                            txHash: bill.polygonAnchorTxHash || p.transactionHash || null,
+                                                            date: bill.submittedAt || p.updatedAt,
+                                                            code,
+                                                            project: p,
+                                                            isTampered: billTampered
+                                                        });
                                                     });
                                                 }
                                                 if (p.expenditures?.length) {
@@ -714,14 +752,16 @@ export default function Audit() {
                                                             txHash: exp.txHash || null,
                                                             blockchainStatus: exp.blockchainStatus,
                                                             date: exp.date,
-                                                            code: p.projectCode
+                                                            code,
+                                                            project: p,
+                                                            isTampered: isProjectTampered
                                                         });
                                                     });
                                                 }
                                             });
 
                                             if (!items.length) {
-                                                return <tr><td colSpan="6" style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>No Polygon records found.</td></tr>;
+                                                return <tr><td colSpan="7" style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>No Polygon records found.</td></tr>;
                                             }
 
                                             return items.map((item) => (
