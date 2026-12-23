@@ -258,6 +258,10 @@ router.post('/:id/final-bill', protect, authorize('contractor'), upload.single('
         if (activeFinalBill(project)) return res.status(409).json({ success: false, message: 'Final bill already submitted for this project.' });
         const budgetProofIntegrity = await verifyBudgetProofIntegrity(project);
         if (!budgetProofIntegrity.valid) return res.status(409).json({ success: false, message: budgetProofIntegrity.message });
+        const projectIntegrity = await HashChainService.verifyProjectIntegrity(project._id);
+        if (!projectIntegrity.valid) {
+            return res.status(409).json({ success: false, tampered: true, message: 'TAMPER DETECTED — Project budget in database does not match the immutable hash chain. Fund release is blocked.' });
+        }
         const supplier = String(req.body.completionSupplier || '');
         const amount = Number(req.body.claimedAmount);
         const approvedAmount = Number(project.allocatedBudget || project.estimatedBudget || 0);
@@ -1040,6 +1044,10 @@ router.get('/:id/final-bill/integrity', protect, authorize('engineer', 'contract
         if (!bill) return res.status(404).json({ success: false, message: 'No active final bill found for this project.' });
         const budgetProofIntegrity = await verifyBudgetProofIntegrity(project);
         if (!budgetProofIntegrity.valid) return res.status(409).json({ success: false, message: budgetProofIntegrity.message });
+        const projectIntegrity = await HashChainService.verifyProjectIntegrity(project._id);
+        if (!projectIntegrity.valid) {
+            return res.status(409).json({ success: false, tampered: true, message: 'TAMPER DETECTED — Project budget in database does not match the immutable hash chain. Fund release is blocked.' });
+        }
         if (req.user.role === 'contractor' && String(project.contractor) !== String(req.user._id)) {
             return res.status(403).json({ success: false, message: 'You can view only your assigned project bill.' });
         }
@@ -1060,6 +1068,10 @@ router.put('/:id/final-bill/approval', protect, authorize('admin'), async (req, 
         if (!bill) return res.status(404).json({ success: false, message: 'No active final bill found for this project.' });
         const budgetProofIntegrity = await verifyBudgetProofIntegrity(project);
         if (!budgetProofIntegrity.valid) return res.status(409).json({ success: false, message: budgetProofIntegrity.message });
+        const projectIntegrity = await HashChainService.verifyProjectIntegrity(project._id);
+        if (!projectIntegrity.valid) {
+            return res.status(409).json({ success: false, tampered: true, message: 'TAMPER DETECTED — Project budget in database does not match the immutable hash chain. Fund release is blocked.' });
+        }
         const integrity = await verifyFinalBillIntegrity(project, bill);
         if (!integrity.valid) return res.status(409).json({ success: false, message: integrity.message });
 
@@ -1463,6 +1475,10 @@ router.put('/:id/final-bill/release', protect, authorize('admin'), async (req, r
         if (!bill) return res.status(404).json({ success: false, message: 'No active final bill found for this project.' });
         const budgetProofIntegrity = await verifyBudgetProofIntegrity(project);
         if (!budgetProofIntegrity.valid) return res.status(409).json({ success: false, message: budgetProofIntegrity.message });
+        const projectIntegrity = await HashChainService.verifyProjectIntegrity(project._id);
+        if (!projectIntegrity.valid) {
+            return res.status(409).json({ success: false, tampered: true, message: 'TAMPER DETECTED — Project budget in database does not match the immutable hash chain. Fund release is blocked.' });
+        }
         if (bill.financeReleased) return res.status(409).json({ success: false, message: 'Final bill payment has already been released.' });
         normalizeApprovedBillMeta(bill);
         if (bill.status !== 'approved' || !bill.engineerVerifiedAt || !bill.approvalAuthorityAt) {
