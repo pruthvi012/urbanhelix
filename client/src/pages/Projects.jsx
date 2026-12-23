@@ -422,6 +422,24 @@ export default function Projects() {
         }
     };
 
+    const handleReleaseFinalBill = async (projectId) => {
+        if (!releaseForm.bankName || !releaseForm.accountNumber || !releaseForm.ifscCode) {
+            alert('Please enter Bank Name, Account Number, and IFSC Code to release payment!');
+            return;
+        }
+        if (!window.confirm(`Release final bill payment to ${releaseForm.bankName} (A/C: ${releaseForm.accountNumber})?`)) return;
+        try {
+            await projectAPI.releaseFinalBill(projectId, releaseForm);
+            setShowReleaseModal(false);
+            setReleaseForm({ accountNumber: '', ifscCode: '', bankName: '' });
+            alert('✅ Final bill payment released successfully!');
+            loadData();
+        } catch (err) {
+            console.error('Final bill release error:', err);
+            alert(`Error: ${err.response?.data?.message || err.message || 'Unknown error'}`);
+        }
+    };
+
     const openAssign = async (project) => {
         setSelectedProject(project);
         try {
@@ -948,7 +966,7 @@ export default function Projects() {
                                                                     {(user?.role === 'financial_officer' || user?.role === 'admin') && p.expenditures?.some(e => e.readyForPayment && !e.financeReleased) && (
                                                                         <button 
                                                                             className="btn btn-accent btn-sm" 
-                                                                            onClick={() => { setSelectedProject(p); setShowReleaseModal(true); }}
+                                                                            onClick={(e) => { e.stopPropagation(); setSelectedProject(p); setShowReleaseModal(true); }}
                                                                             style={{ background: '#059669', color: '#ffffff', border: '1px solid #047857' }}
                                                                         >
                                                                             💸 Release Budget
@@ -956,9 +974,14 @@ export default function Projects() {
                                                                     )}
 
                                                                     {user?.role === 'admin' && p.finalBills?.some((bill) => bill.active && bill.status === 'approved' && !bill.financeReleased) && (
-                                                                        <Link to={`/projects/${p._id}`} className="btn btn-accent btn-sm" style={{ textDecoration: 'none', background: '#059669', color: '#ffffff', border: '1px solid #047857' }}>
+                                                                        <button
+                                                                            type="button"
+                                                                            className="btn btn-accent btn-sm"
+                                                                            onClick={(e) => { e.stopPropagation(); setSelectedProject(p); setShowReleaseModal(true); }}
+                                                                            style={{ background: '#059669', color: '#ffffff', border: '1px solid #047857' }}
+                                                                        >
                                                                             💸 Enter bank details & release
-                                                                        </Link>
+                                                                        </button>
                                                                     )}
 
                                                                     {user?.role === 'contractor' && p.contractor?._id === user?._id && ['approved', 'in_progress', 'verification', 'completed'].includes(p.status) && (
@@ -1370,6 +1393,18 @@ export default function Projects() {
                                 </div>
                             </div>
                             
+                            {selectedProject?.finalBills?.filter(bill => bill.active && bill.status === 'approved' && !bill.financeReleased).map(bill => (
+                                <div key={bill._id || 'final-bill'} className="glass-card" style={{ padding: '14px', marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', border: '1px solid #10b981' }}>
+                                    <div>
+                                        <div style={{ fontWeight: 700 }}>Approved Final Bill — {bill.supplier || 'Contractor'}</div>
+                                        <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>Claimed Amount: <strong>₹{Number(bill.claimedAmount || 0).toLocaleString()}</strong></div>
+                                    </div>
+                                    <button type="button" className="btn btn-sm" style={{ background: '#059669', color: '#ffffff', border: '1px solid #047857', fontWeight: 700 }} onClick={() => handleReleaseFinalBill(selectedProject._id)}>
+                                        💸 Release Final Bill
+                                    </button>
+                                </div>
+                            ))}
+
                             <h4 style={{ marginBottom: '10px' }}>Verified Expenditures Pending Release:</h4>
                             {selectedProject?.expenditures?.filter(e => e.readyForPayment && !e.financeReleased).map(e => (
                                 <div key={e._id} className="glass-card" style={{ padding: '12px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
