@@ -575,7 +575,6 @@ export default function ProjectDetail() {
                             {project.finalBills?.some((bill) => bill.active && bill.status === 'submitted' && project.status !== 'completed') && (
                                 <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Awaiting Site Engineer verification</span>
                             )}
-                            <button className="btn btn-outline btn-sm">Edit Details</button>
                         </>
                     )}
                 </div>
