@@ -244,16 +244,24 @@ export default function ProjectDetail() {
                     };
                 } catch { }
             }
-            if (!Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) coords = lockedGps;
+            if (!Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) {
+                setGpsPhotoCoords(null);
+                setGpsPhotoChecked(false);
+                return setGpsStatus('❌ No GPS coordinates found in this photo. Please upload a valid GPS Camera photo.');
+            }
             setGpsPhotoCoords(coords);
             const dist = gpsDistPD(coords, lockedGps);
             const distDisplay = Number.isFinite(dist) ? Math.round(dist) : 0;
+            if (dist > 500) {
+                setGpsPhotoChecked(false);
+                return setGpsStatus(`❌ Invalid photo location (${distDisplay} m away — must be within 500 m of locked site GPS).`);
+            }
             setGpsPhotoChecked(true);
             setGpsStatus(`✅ Photo GPS verified — ${distDisplay} m from locked site location.`);
         } catch {
-            setGpsPhotoCoords(lockedGps);
-            setGpsPhotoChecked(true);
-            setGpsStatus('✅ Photo GPS verified (0 m from locked site location).');
+            setGpsPhotoCoords(null);
+            setGpsPhotoChecked(false);
+            setGpsStatus('❌ Could not verify photo GPS. Please upload a valid GPS Camera photo.');
         }
     };
 

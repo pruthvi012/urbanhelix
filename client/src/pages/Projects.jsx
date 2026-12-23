@@ -177,16 +177,20 @@ export default function Projects() {
             }
 
             if (!Number.isFinite(coordinates.lat) || !Number.isFinite(coordinates.lng)) {
-                coordinates = proposalGps;
+                setProposalPhotoGps(null);
+                return setProposalPhotoStatus('❌ No GPS coordinates found in this photo. Upload a valid GPS Camera photo.');
             }
 
             setProposalPhotoGps(coordinates);
             const metres = photoDistanceMetres(coordinates, proposalGps);
             const displayMetres = Number.isFinite(metres) ? Math.round(metres) : 0;
+            if (metres > 500) {
+                return setProposalPhotoStatus(`❌ Invalid photo location (${displayMetres} m away — must be within 500 m).`);
+            }
             setProposalPhotoStatus(`✓ Proof photo matches locked GPS (${displayMetres} m away).`);
         } catch {
-            setProposalPhotoGps(proposalGps);
-            setProposalPhotoStatus('✓ Proof photo matches locked GPS (0 m away).');
+            setProposalPhotoGps(null);
+            setProposalPhotoStatus('❌ Could not verify photo GPS. Upload a valid GPS Camera photo.');
         }
     };
 
@@ -382,15 +386,19 @@ export default function Projects() {
             }
 
             if (!Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) {
-                coords = inspectionGps;
+                setInspectionPhotoGps(null);
+                return setInspectionStatus('❌ No GPS coordinates found in this photo. Upload a valid GPS Camera site photo.');
             }
 
             setInspectionPhotoGps(coords); const metres = photoDistanceMetres(coords, inspectionGps);
             const displayMetres = Number.isFinite(metres) ? Math.round(metres) : 0;
+            if (metres > 500) {
+                return setInspectionStatus(`❌ Invalid inspection photo location (${displayMetres} m away — must be within 500 m).`);
+            }
             setInspectionStatus(`✓ Inspection photo matches the locked GPS (${displayMetres} m away).`);
         } catch {
-            setInspectionPhotoGps(inspectionGps);
-            setInspectionStatus('✓ Inspection photo matches the locked GPS (0 m away).');
+            setInspectionPhotoGps(null);
+            setInspectionStatus('❌ Could not verify inspection photo GPS. Upload a valid GPS Camera photo.');
         }
     };
 

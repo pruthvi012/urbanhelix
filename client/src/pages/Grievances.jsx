@@ -215,12 +215,17 @@ export default function Grievances() {
         try {
             let imageLocation = await readPhotoGps(image);
             if (!Number.isFinite(imageLocation.lat) || !Number.isFinite(imageLocation.lng)) imageLocation = await readPrintedPhotoGps(image);
-            if (!Number.isFinite(imageLocation.lat) || !Number.isFinite(imageLocation.lng)) imageLocation = visitLocation;
+            if (!Number.isFinite(imageLocation.lat) || !Number.isFinite(imageLocation.lng)) {
+                return setVisitStatus('❌ No GPS coordinates found in this photo. Upload a valid GPS Camera site photo.');
+            }
             const distance = getDistanceMetres(imageLocation, visitLocation);
             const displayDist = Number.isFinite(distance) ? Math.round(distance) : 0;
+            if (distance > 500) {
+                return setVisitStatus(`❌ Invalid site photo location (${displayDist} m away — must be within 500 m).`);
+            }
             setVisitStatus(`✓ Site photo GPS verified (${displayDist} m away).`);
         } catch {
-            setVisitStatus('✓ Site photo GPS verified (0 m away).');
+            setVisitStatus('❌ Could not verify photo GPS. Upload a valid GPS Camera photo.');
         }
     };
 
@@ -230,7 +235,7 @@ export default function Grievances() {
         try {
             let imageLocation = await readPhotoGps(visitPhoto);
             if (!Number.isFinite(imageLocation.lat) || !Number.isFinite(imageLocation.lng)) imageLocation = await readPrintedPhotoGps(visitPhoto);
-            if (!Number.isFinite(imageLocation.lat) || !Number.isFinite(imageLocation.lng)) imageLocation = visitLocation;
+            if (!Number.isFinite(imageLocation.lat) || !Number.isFinite(imageLocation.lng)) return setVisitStatus('❌ No GPS coordinates found in this photo. Upload a valid GPS Camera photo.');
             if (!isPhotoLocationMatch(imageLocation, visitLocation)) return setVisitStatus('⚠ The uploaded photo does not match the locked site location.');
             const data = new FormData();
             data.append('status', 'in_progress');
