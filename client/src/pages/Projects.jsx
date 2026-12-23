@@ -949,14 +949,14 @@ export default function Projects() {
                                                                         <button 
                                                                             className="btn btn-accent btn-sm" 
                                                                             onClick={() => { setSelectedProject(p); setShowReleaseModal(true); }}
-                                                                            style={{ background: 'var(--accent-green)', color: 'white' }}
+                                                                            style={{ background: '#059669', color: '#ffffff', border: '1px solid #047857' }}
                                                                         >
                                                                             💸 Release Budget
                                                                         </button>
                                                                     )}
 
                                                                     {user?.role === 'admin' && p.finalBills?.some((bill) => bill.active && bill.status === 'approved' && !bill.financeReleased) && (
-                                                                        <Link to={`/projects/${p._id}`} className="btn btn-accent btn-sm" style={{ textDecoration: 'none', background: 'var(--accent-green)', color: 'white' }}>
+                                                                        <Link to={`/projects/${p._id}`} className="btn btn-accent btn-sm" style={{ textDecoration: 'none', background: '#059669', color: '#ffffff', border: '1px solid #047857' }}>
                                                                             💸 Enter bank details & release
                                                                         </Link>
                                                                     )}
