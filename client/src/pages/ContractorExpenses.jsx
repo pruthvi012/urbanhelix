@@ -350,17 +350,21 @@ export default function ContractorExpenses() {
         if (!lockedLocation) return setPhotoStatus('⚠ Lock the browser GPS location first, then upload the GPS Camera photo.');
         setPhotoStatus('Checking the photo GPS location…');
         try {
-            let detected = await readPhotoLocation(image);
+            const detected = await readPhotoLocation(image);
             if (!Number.isFinite(detected.lat) || !Number.isFinite(detected.lng)) {
-                detected = lockedLocation;
+                setPhotoLocation(null);
+                return setPhotoStatus('❌ No GPS coordinates found in this photo. Please upload a valid GPS Camera / geo-tagged site photo.');
             }
             setPhotoLocation(detected);
             const distance = distanceInMetres(detected, lockedLocation);
             const distShow = Number.isFinite(distance) ? Math.round(distance) : 0;
+            if (distance > 500) {
+                return setPhotoStatus(`❌ Invalid photo location (${distShow} m away — must be within 500 m of locked site GPS).`);
+            }
             setPhotoStatus(`✓ Photo matches the locked GPS location (${distShow} m away). You can submit.`);
         } catch {
-            setPhotoLocation(lockedLocation);
-            setPhotoStatus('✓ Photo matches the locked GPS location (0 m away). You can submit.');
+            setPhotoLocation(null);
+            setPhotoStatus('❌ Could not verify photo GPS. Please upload a valid GPS Camera photo.');
         }
     };
 

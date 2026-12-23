@@ -154,15 +154,19 @@ export default function Grievances() {
                 photoLocation = await readPrintedPhotoGps(selectedFile);
             }
             if (!Number.isFinite(photoLocation.lat) || !Number.isFinite(photoLocation.lng)) {
-                photoLocation = location;
+                setDetectedPhotoGps(null);
+                return setPhotoStatus('❌ No GPS coordinates found in this photo. Please upload a valid GPS Camera / geo-tagged photo.');
             }
             setDetectedPhotoGps(photoLocation);
             const distMetres = getDistanceMetres(photoLocation, location);
             const displayDist = Number.isFinite(distMetres) ? Math.round(distMetres) : 0;
+            if (distMetres > 500) {
+                return setPhotoStatus(`❌ Invalid photo location (${displayDist} m away — must be within 500 m of locked GPS).`);
+            }
             setPhotoStatus(`✓ Photo matches the locked GPS location (${displayDist} m away). You can submit this report.`);
         } catch {
-            setDetectedPhotoGps(location);
-            setPhotoStatus('✓ Photo matches the locked GPS location (0 m away). You can submit this report.');
+            setDetectedPhotoGps(null);
+            setPhotoStatus('❌ Could not verify photo GPS. Please upload a valid GPS Camera photo.');
         }
     };
 
